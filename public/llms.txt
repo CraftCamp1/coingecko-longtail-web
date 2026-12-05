@@ -6,6 +6,9 @@
 - Sitemap: https://craftcamp1.github.io/coingecko-longtail-web/sitemap.xml
 - GitHub Source: https://github.com/CraftCamp1/coingecko-longtail-web
 - Sibling Hub (Hosted Apify Remote MCP Servers): https://craftcamp1.github.io/apify-mcp-servers/
+- Prediction Markets MCP (Polymarket & Kalshi Odds, $0 start): https://apify.com/salmon_chaparral/prediction-markets-mcp
+- Prediction Markets MCP Docs & Starter: https://craftcamp1.github.io/apify-mcp-servers/templates/polymarket-kalshi-prediction-markets-mcp-starter.html
+- Prediction Markets Remote MCP Endpoint: https://mcp.apify.com/?tools=salmon_chaparral/prediction-markets-mcp
 - Sibling Hub (GeminiNeon JetBrains Marketplace Plugins): https://craftcamp1.github.io/geminineon-jetbrains-plugins/
 
 ## Core Capabilities

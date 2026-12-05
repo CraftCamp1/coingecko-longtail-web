@@ -52,6 +52,7 @@ export function App() {
   const [inspectedPool, setInspectedPool] = useState<NormalizedPool | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
+  const [mcpCmdCopied, setMcpCmdCopied] = useState(false);
 
   const [walletAddr, setWalletAddr] = useState<string | null>(null);
   const [walletHoldings, setWalletHoldings] = useState<WalletHolding[]>([]);
@@ -179,6 +180,19 @@ export function App() {
       await navigator.clipboard.writeText(window.location.href);
       setShareCopied(true);
       setTimeout(() => setShareCopied(false), 1800);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
+
+  const mcpInstallCommand =
+    'claude mcp add --transport http prediction-markets "https://mcp.apify.com/?tools=salmon_chaparral/prediction-markets-mcp"';
+
+  const handleCopyMcpCommand = async () => {
+    try {
+      await navigator.clipboard.writeText(mcpInstallCommand);
+      setMcpCmdCopied(true);
+      setTimeout(() => setMcpCmdCopied(false), 1800);
     } catch {
       // Ignore clipboard failures
     }
@@ -508,6 +522,54 @@ export function App() {
             ))}
           </section>
         )}
+
+        <section className="mcp-funnel" aria-label="AI agent market data tools">
+          <div className="mcp-funnel-copy">
+            <span className="mcp-badge">LIVE MCP · $0 START</span>
+            <h2>Stream live Polymarket &amp; Kalshi odds into Claude or Cursor</h2>
+            <p>
+              Building DeFi or trading agents? Pair on-chain Solana checks with{' '}
+              <strong>prediction-markets-mcp</strong> for cross-venue odds, orderbooks, and volume
+              movers — or explore 10 hosted Apify MCP servers ($5 free monthly credits).
+            </p>
+            <div className="mcp-cmd-row">
+              <code className="mcp-cmd mono">{mcpInstallCommand}</code>
+              <button
+                type="button"
+                className="btn-secondary btn-sm"
+                onClick={handleCopyMcpCommand}
+              >
+                {mcpCmdCopied ? 'Copied' : 'Copy CLI'}
+              </button>
+            </div>
+          </div>
+          <div className="mcp-funnel-actions">
+            <a
+              href="https://apify.com/salmon_chaparral/prediction-markets-mcp"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-primary btn-sm mcp-cta-link"
+            >
+              Try Prediction Markets MCP
+            </a>
+            <a
+              href="https://craftcamp1.github.io/apify-mcp-servers/templates/polymarket-kalshi-prediction-markets-mcp-starter.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-secondary btn-sm mcp-cta-link"
+            >
+              Starter &amp; Arb Recipe
+            </a>
+            <a
+              href="https://craftcamp1.github.io/apify-mcp-servers/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-ghost btn-sm mcp-cta-link"
+            >
+              Browse 10 MCP Servers →
+            </a>
+          </div>
+        </section>
       </main>
 
       <footer className="footer">
@@ -524,6 +586,13 @@ export function App() {
             . Informational pre-swap risk indicators — not financial advice.
           </span>
           <div className="footer-links">
+            <a
+              href="https://craftcamp1.github.io/apify-mcp-servers/servers/prediction-markets-mcp.html"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Prediction Markets MCP
+            </a>
             <a
               href="https://craftcamp1.github.io/apify-mcp-servers/"
               target="_blank"

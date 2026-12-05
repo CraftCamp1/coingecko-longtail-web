@@ -45,9 +45,14 @@ npm run verify:live  # Live check against public CoinGecko Solana endpoints + So
 npm run dev       # Local dev server
 ```
 
-## Related Developer Tools
+## Related Developer Tools (Hosted MCP for Crypto & Trading Agents)
 
-Looking for hosted data extraction and web intelligence tools for AI coding agents? Browse our [Remote MCP Servers Hub](https://craftcamp1.github.io/apify-mcp-servers/).
+- **[Polymarket & Kalshi Prediction Markets MCP](https://apify.com/salmon_chaparral/prediction-markets-mcp)** (`$0` start / `$5` free monthly Apify credits) — Live cross-venue odds, orderbook depth, arbitrage spreads, and top movers directly in Claude Code, Cursor, VS Code, or Windsurf:
+  ```bash
+  claude mcp add --transport http prediction-markets "https://mcp.apify.com/?tools=salmon_chaparral/prediction-markets-mcp"
+  ```
+  - [Setup Guide & Arbitrage Starter](https://craftcamp1.github.io/apify-mcp-servers/templates/polymarket-kalshi-prediction-markets-mcp-starter.html)
+- **[Remote MCP Servers Hub (10 Hosted Servers)](https://craftcamp1.github.io/apify-mcp-servers/)** — Browse all 10 hosted data extraction and market intelligence MCP servers (`prediction-markets-mcp`, `sec-edgar-filings-mcp`, `news-rss-article-mcp`, `seo-llms-auditor`, and more).
 
 ## Disclaimer
 
