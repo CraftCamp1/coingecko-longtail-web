@@ -1,0 +1,97 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  RateLimitError,
+  buildEndpointRequest,
+  clearApiCache,
+  fetchCoinGeckoJson,
+  looksLikeSolanaAddress,
+} from './coingeckoApi';
+import type { ApiSettings } from '../types';
+
+const PUBLIC_SETTINGS: ApiSettings = {
+  tier: 'public',
+  apiKey: '',
+  solanaRpcUrl: 'https://api.mainnet-beta.solana.com',
+};
+
+describe('coingeckoApi', () => {
+  beforeEach(() => {
+    clearApiCache();
+  });
+
+  it('builds correct endpoint URL and auth headers for public, demo, and pro tiers', () => {
+    const pub = buildEndpointRequest('/networks/solana/trending_pools', PUBLIC_SETTINGS);
+    expect(pub.url).toBe('https://api.geckoterminal.com/api/v2/networks/solana/trending_pools');
+    expect(pub.headers['x-cg-demo-api-key']).toBeUndefined();
+    expect(pub.headers['x-cg-pro-api-key']).toBeUndefined();
+
+    const demo = buildEndpointRequest('/networks/solana/trending_pools', {
+      ...PUBLIC_SETTINGS,
+      tier: 'demo',
+      apiKey: 'CG-demo-123',
+    });
+    expect(demo.url).toBe('https://api.coingecko.com/api/v3/onchain/networks/solana/trending_pools');
+    expect(demo.headers['x-cg-demo-api-key']).toBe('CG-demo-123');
+
+    const pro = buildEndpointRequest('/networks/solana/trending_pools', {
+      ...PUBLIC_SETTINGS,
+      tier: 'pro',
+      apiKey: 'CG-pro-456',
+    });
+    expect(pro.url).toBe('https://pro-api.coingecko.com/api/v3/onchain/networks/solana/trending_pools');
+    expect(pro.headers['x-cg-pro-api-key']).toBe('CG-pro-456');
+  });
+
+  it('detects valid base58 Solana addresses vs ticker symbols', () => {
+    expect(looksLikeSolanaAddress('DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263')).toBe(true);
+    expect(looksLikeSolanaAddress('BONK')).toBe(false);
+    expect(looksLikeSolanaAddress('0x1234567890abcdef1234567890abcdef12345678')).toBe(false);
+  });
+
+  it('throws RateLimitError with retryAfterSeconds on HTTP 429', async () => {
+    const mockFetch = vi.fn(async () =>
+      new Response(JSON.stringify({ error: 'Too many requests' }), {
+        status: 429,
+        headers: { 'retry-after': '20' },
+      }),
+    ) as unknown as typeof fetch;
+
+    await expect(
+      fetchCoinGeckoJson('/networks/solana/trending_pools', PUBLIC_SETTINGS, {
+        fetchImpl: mockFetch,
+        maxRetries: 0,
+      }),
+    ).rejects.toThrow(RateLimitError);
+  });
+
+  it('caches successful JSON payloads and avoids duplicate fetches', async () => {
+    const mockFetch = vi.fn(async () =>
+      new Response(JSON.stringify({ data: [{ id: 'solana_pool1' }] }), { status: 200 }),
+    ) as unknown as typeof fetch;
+
+    const first = await fetchCoinGeckoJson<{ data: Array<{ id: string }> }>(
+      '/networks/solana/new_pools',
+      PUBLIC_SETTINGS,
+      { fetchImpl: mockFetch },
+    );
+    const second = await fetchCoinGeckoJson<{ data: Array<{ id: string }> }>(
+      '/networks/solana/new_pools',
+      PUBLIC_SETTINGS,
+      { fetchImpl: mockFetch },
+    );
+
+    expect(first.data[0].id).toBe('solana_pool1');
+    expect(second.data[0].id).toBe('solana_pool1');
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('throws a clear HTTP error on non-OK status codes', async () => {
+    const mockFetch = vi.fn(async () => new Response('Server error', { status: 502 })) as unknown as typeof fetch;
+
+    await expect(
+      fetchCoinGeckoJson('/networks/solana/trending_pools', PUBLIC_SETTINGS, {
+        fetchImpl: mockFetch,
+      }),
+    ).rejects.toThrow('HTTP 502');
+  });
+});
