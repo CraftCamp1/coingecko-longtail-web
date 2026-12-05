@@ -6,7 +6,7 @@
 - Sitemap: https://craftcamp1.github.io/coingecko-longtail-web/sitemap.xml
 - GitHub Source: https://github.com/CraftCamp1/coingecko-longtail-web
 - Sibling Hub (Hosted Apify Remote MCP Servers — 10 Public Actors): https://craftcamp1.github.io/apify-mcp-servers/
-- Sibling Security Tool (MCP Config Guard v1.1.0 — npm `npx mcp-config-guard`, PyPI `pip install mcp-config-guard`, GitHub Action & VS Code Extension): https://craftcamp1.github.io/mcp-config-guard/
+- Sibling Security Tool (MCP Config Guard v1.1.1 — zero-install CLI `npx -y github:CraftCamp1/mcp-config-guard .`, Reusable GitHub Action `CraftCamp1/mcp-config-guard@v1` & VS Code Extension): https://craftcamp1.github.io/mcp-config-guard/
 - Sibling Hub (GeminiNeon JetBrains Marketplace Plugins): https://craftcamp1.github.io/geminineon-jetbrains-plugins/
 - Prediction Markets MCP (Polymarket & Kalshi Odds, $0 start): https://apify.com/salmon_chaparral/prediction-markets-mcp
 - Prediction Markets MCP Docs & Starter: https://craftcamp1.github.io/apify-mcp-servers/templates/polymarket-kalshi-prediction-markets-mcp-starter.html
@@ -24,7 +24,7 @@
 - [Mobile App Store Intel MCP](https://apify.com/salmon_chaparral/mobile-app-store-intel) — iOS App Store and Google Play metadata and reviews
 - [Substack & Podcast Intel MCP](https://apify.com/salmon_chaparral/substack-podcast-intel) — Newsletter posts, podcast episodes, and transcripts
 - [Extension & Plugin Intel MCP](https://apify.com/salmon_chaparral/extension-plugin-intel) — Chrome Web Store, VS Code, and JetBrains marketplace data
-- [MCP Config Guard (Free Offline CLI & GitHub Action)](https://craftcamp1.github.io/mcp-config-guard/) — Audit `.mcp.json`, Claude Desktop, Cursor, and VS Code MCP configs before merge (`npx mcp-config-guard` / `pip install mcp-config-guard`)
+- [MCP Config Guard (Free Offline CLI & GitHub Action)](https://craftcamp1.github.io/mcp-config-guard/) — Audit `.mcp.json`, Claude Desktop, Cursor, and VS Code MCP configs before merge (`npx -y github:CraftCamp1/mcp-config-guard .` or `uses: CraftCamp1/mcp-config-guard@v1`)
 
 ## Core Capabilities
 
