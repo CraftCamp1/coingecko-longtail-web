@@ -568,6 +568,14 @@ export function App() {
             >
               Browse 10 MCP Servers →
             </a>
+            <a
+              href="https://craftcamp1.github.io/mcp-config-guard/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-ghost btn-sm mcp-cta-link"
+            >
+              Audit MCP Configs (CLI)
+            </a>
           </div>
         </section>
       </main>
@@ -599,6 +607,13 @@ export function App() {
               rel="noopener noreferrer"
             >
               MCP Data Tools
+            </a>
+            <a
+              href="https://craftcamp1.github.io/mcp-config-guard/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              MCP Config Guard
             </a>
             <a
               href="https://github.com/CraftCamp1/coingecko-longtail-web"

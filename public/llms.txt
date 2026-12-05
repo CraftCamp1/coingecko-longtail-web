@@ -5,11 +5,26 @@
 - Live App: https://craftcamp1.github.io/coingecko-longtail-web/
 - Sitemap: https://craftcamp1.github.io/coingecko-longtail-web/sitemap.xml
 - GitHub Source: https://github.com/CraftCamp1/coingecko-longtail-web
-- Sibling Hub (Hosted Apify Remote MCP Servers): https://craftcamp1.github.io/apify-mcp-servers/
+- Sibling Hub (Hosted Apify Remote MCP Servers — 10 Public Actors): https://craftcamp1.github.io/apify-mcp-servers/
+- Sibling Security Tool (MCP Config Guard v1.1.0 — npm `npx mcp-config-guard`, PyPI `pip install mcp-config-guard`, GitHub Action & VS Code Extension): https://craftcamp1.github.io/mcp-config-guard/
+- Sibling Hub (GeminiNeon JetBrains Marketplace Plugins): https://craftcamp1.github.io/geminineon-jetbrains-plugins/
 - Prediction Markets MCP (Polymarket & Kalshi Odds, $0 start): https://apify.com/salmon_chaparral/prediction-markets-mcp
 - Prediction Markets MCP Docs & Starter: https://craftcamp1.github.io/apify-mcp-servers/templates/polymarket-kalshi-prediction-markets-mcp-starter.html
-- Prediction Markets Remote MCP Endpoint: https://mcp.apify.com/?tools=salmon_chaparral/prediction-markets-mcp
-- Sibling Hub (GeminiNeon JetBrains Marketplace Plugins): https://craftcamp1.github.io/geminineon-jetbrains-plugins/
+- Prediction Markets Remote MCP Streamable HTTP Endpoint (OAuth 2.1 / Bearer token): https://mcp.apify.com/?tools=salmon_chaparral/prediction-markets-mcp
+
+## Hosted Apify Remote MCP Servers (10 Public Actors · $5 Free Monthly Credits)
+
+- [Prediction Markets MCP (Polymarket & Kalshi)](https://apify.com/salmon_chaparral/prediction-markets-mcp) — Live odds, orderbooks, and volume movers
+- [SEC EDGAR Filings MCP](https://apify.com/salmon_chaparral/sec-edgar-filings-mcp) — 10-K, 8-K, XBRL, Form 4 & Form D filings
+- [News & RSS Article MCP](https://apify.com/salmon_chaparral/news-rss-article-mcp) — Real-time news feeds and clean article extraction
+- [Domain Contact & Tech Enricher MCP](https://apify.com/salmon_chaparral/domain-contact-tech-enricher) — B2B contacts, emails, and tech stack detection
+- [ATS Career Jobs MCP](https://apify.com/salmon_chaparral/ats-career-jobs-mcp) — Greenhouse, Lever, and Ashby career-site jobs
+- [Shopify Store Intel MCP](https://apify.com/salmon_chaparral/shopify-store-intel) — Store catalogs, apps, themes, and contacts
+- [SEO & LLMs.txt Auditor MCP](https://apify.com/salmon_chaparral/seo-llms-auditor) — Technical SEO, schema, and AI-crawlability audits
+- [Mobile App Store Intel MCP](https://apify.com/salmon_chaparral/mobile-app-store-intel) — iOS App Store and Google Play metadata and reviews
+- [Substack & Podcast Intel MCP](https://apify.com/salmon_chaparral/substack-podcast-intel) — Newsletter posts, podcast episodes, and transcripts
+- [Extension & Plugin Intel MCP](https://apify.com/salmon_chaparral/extension-plugin-intel) — Chrome Web Store, VS Code, and JetBrains marketplace data
+- [MCP Config Guard (Free Offline CLI & GitHub Action)](https://craftcamp1.github.io/mcp-config-guard/) — Audit `.mcp.json`, Claude Desktop, Cursor, and VS Code MCP configs before merge (`npx mcp-config-guard` / `pip install mcp-config-guard`)
 
 ## Core Capabilities
 
