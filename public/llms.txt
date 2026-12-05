@@ -1,0 +1,17 @@
+# LongTail Pulse — Solana Pre-Swap Risk Check
+
+> Free, zero-auth web application for plain-English Solana DEX pool pre-swap risk checks and live long-tail pool discovery, powered by CoinGecko Onchain API and read-only Solana mainnet RPC mint/freeze authority verification.
+
+- Live App: https://craftcamp1.github.io/coingecko-longtail-web/
+- Sitemap: https://craftcamp1.github.io/coingecko-longtail-web/sitemap.xml
+- GitHub Source: https://github.com/CraftCamp1/coingecko-longtail-web
+- Sibling Hub (Hosted Apify Remote MCP Servers): https://craftcamp1.github.io/apify-mcp-servers/
+- Sibling Hub (GeminiNeon JetBrains Marketplace Plugins): https://craftcamp1.github.io/geminineon-jetbrains-plugins/
+
+## Core Capabilities
+
+- **Live Solana Discovery Feeds:** Real-time Trending Solana Pools, Newly Created Pools, and local Watchlist.
+- **Instant Mint & Symbol Lookup:** Inspect any Solana SPL mint address or token symbol (`BONK`, `JUP`, `WIF`, etc.).
+- **Deterministic 5-Factor Risk Score (0–100):** Evaluates pool liquidity depth, pool age, FDV/liquidity ratio, 24h volume/liquidity wash-trade turnover, and 1h buy/sell order-flow imbalance.
+- **On-Chain Solana Safety Check:** Read-only `getAccountInfo` JSON-RPC check for SPL Mint Authority and Freeze Authority status alongside GeckoTerminal trust score and top-10 holder share.
+- **BYO CoinGecko API Key (Local Only):** Runs free on public GeckoTerminal/CoinGecko Solana endpoints (`$0`), with optional local-only CoinGecko Demo or Analyst/Pro key support.
