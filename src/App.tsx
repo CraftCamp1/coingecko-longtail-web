@@ -68,6 +68,10 @@ export function App() {
     }
   }, [filters]);
 
+  // Only trigger a watchlist feed reload when actively viewing the Watchlist tab
+  const activeWatchlistKey =
+    !filters.query && filters.tab === 'watchlist' ? watchlist.join(',') : '';
+
   const loadFeed = useCallback(
     async (bypassCache = false) => {
       setLoading(true);
@@ -77,25 +81,17 @@ export function App() {
       try {
         let data: NormalizedPool[] = [];
         if (filters.query) {
-          data = await searchSolanaPools(filters.query, settings);
+          data = await searchSolanaPools(filters.query, settings, bypassCache);
         } else if (filters.tab === 'trending') {
           data = await fetchTrendingSolanaPools(settings, bypassCache);
         } else if (filters.tab === 'new') {
           data = await fetchNewSolanaPools(settings, bypassCache);
         } else {
-          data = watchlist.length > 0 ? await fetchMultiPools(watchlist, settings) : [];
+          const list = activeWatchlistKey ? activeWatchlistKey.split(',') : [];
+          data = list.length > 0 ? await fetchMultiPools(list, settings, bypassCache) : [];
         }
         setPools(data);
         setLastUpdated(new Date());
-
-        if (filters.token) {
-          const match = data.find(
-            (p) =>
-              p.address.toLowerCase() === filters.token.toLowerCase() ||
-              p.baseMint.toLowerCase() === filters.token.toLowerCase(),
-          );
-          if (match) setInspectedPool(match);
-        }
       } catch (err) {
         if (err instanceof RateLimitError) {
           setIsRateLimited(true);
@@ -109,12 +105,23 @@ export function App() {
         setLoading(false);
       }
     },
-    [filters.query, filters.tab, filters.token, settings, watchlist],
+    [filters.query, filters.tab, settings, activeWatchlistKey],
   );
 
   useEffect(() => {
     void loadFeed(false);
   }, [loadFeed]);
+
+  // Hydrate deep-linked ?token=... modal once pools load without re-fetching on open/close
+  useEffect(() => {
+    if (!filters.token || inspectedPool || pools.length === 0) return;
+    const match = pools.find(
+      (p) =>
+        p.address.toLowerCase() === filters.token.toLowerCase() ||
+        p.baseMint.toLowerCase() === filters.token.toLowerCase(),
+    );
+    if (match) setInspectedPool(match);
+  }, [filters.token, inspectedPool, pools]);
 
   const toggleWatch = useCallback((pool: NormalizedPool) => {
     setWatchlist((prev) => {
@@ -227,15 +234,15 @@ export function App() {
     }
   };
 
-  const handleInspectPool = (pool: NormalizedPool) => {
+  const handleInspectPool = useCallback((pool: NormalizedPool) => {
     setInspectedPool(pool);
     setFilters((prev) => ({ ...prev, token: pool.address }));
-  };
+  }, []);
 
-  const handleCloseInspect = () => {
+  const handleCloseInspect = useCallback(() => {
     setInspectedPool(null);
     setFilters((prev) => ({ ...prev, token: '' }));
-  };
+  }, []);
 
   const handleSaveSettings = (next: ApiSettings) => {
     saveApiSettings(next);

@@ -45,15 +45,20 @@ export function TokenInspectModal({
       setLoadingExtra(false);
     });
 
+    return () => {
+      active = false;
+    };
+  }, [pool.baseMint, settings]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      active = false;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [pool.baseMint, settings, onClose]);
+  }, [onClose]);
 
   const handleCopyMint = async () => {
     try {

@@ -94,4 +94,27 @@ describe('coingeckoApi', () => {
       }),
     ).rejects.toThrow('HTTP 502');
   });
+
+  it('bypasses cache when bypassCache is true', async () => {
+    let calls = 0;
+    const mockFetch = vi.fn(async () => {
+      calls += 1;
+      return new Response(JSON.stringify({ data: [{ id: `solana_pool_${calls}` }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const first = await fetchCoinGeckoJson<{ data: Array<{ id: string }> }>(
+      '/networks/solana/trending_pools',
+      PUBLIC_SETTINGS,
+      { fetchImpl: mockFetch },
+    );
+    const refreshed = await fetchCoinGeckoJson<{ data: Array<{ id: string }> }>(
+      '/networks/solana/trending_pools',
+      PUBLIC_SETTINGS,
+      { fetchImpl: mockFetch, bypassCache: true },
+    );
+
+    expect(first.data[0].id).toBe('solana_pool_1');
+    expect(refreshed.data[0].id).toBe('solana_pool_2');
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
 });

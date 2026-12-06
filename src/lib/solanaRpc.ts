@@ -36,6 +36,7 @@ interface RpcTokenAccountsResponse {
 }
 
 const mintCache = new Map<string, SolanaMintAuthorities>();
+const inflightMintRequests = new Map<string, Promise<SolanaMintAuthorities>>();
 
 /**
  * Direct read-only Solana JSON-RPC check for live on-chain SPL Mint & Freeze authorities.
@@ -46,67 +47,80 @@ export async function fetchSolanaMintAuthorities(
   rpcUrl: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<SolanaMintAuthorities> {
-  const cached = mintCache.get(mintAddress);
+  const cacheKey = `${rpcUrl}:${mintAddress}`;
+  const cached = mintCache.get(cacheKey);
   if (cached) return cached;
 
+  const existing = inflightMintRequests.get(cacheKey);
+  if (existing) return existing;
+
+  const task = (async (): Promise<SolanaMintAuthorities> => {
+    try {
+      const response = await fetchImpl(rpcUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'getAccountInfo',
+          params: [mintAddress, { encoding: 'jsonParsed' }],
+        }),
+      });
+
+      if (!response.ok) {
+        return {
+          mintAddress,
+          mintAuthority: null,
+          freezeAuthority: null,
+          decimals: null,
+          supply: null,
+          source: 'unavailable',
+          error: `Solana RPC HTTP ${response.status}`,
+        };
+      }
+
+      const payload = (await response.json()) as RpcAccountResponse;
+      const info = payload.result?.value?.data?.parsed?.info;
+      if (!info) {
+        return {
+          mintAddress,
+          mintAuthority: null,
+          freezeAuthority: null,
+          decimals: null,
+          supply: null,
+          source: 'unavailable',
+          error: payload.error?.message ?? 'Mint metadata unavailable on RPC',
+        };
+      }
+
+      const result: SolanaMintAuthorities = {
+        mintAddress,
+        mintAuthority: info.mintAuthority ?? null,
+        freezeAuthority: info.freezeAuthority ?? null,
+        decimals: typeof info.decimals === 'number' ? info.decimals : null,
+        supply: typeof info.supply === 'string' ? info.supply : null,
+        source: 'solana-rpc',
+      };
+      mintCache.set(cacheKey, result);
+      return result;
+    } catch (err) {
+      return {
+        mintAddress,
+        mintAuthority: null,
+        freezeAuthority: null,
+        decimals: null,
+        supply: null,
+        source: 'unavailable',
+        error: err instanceof Error ? err.message : 'Solana RPC request failed',
+      };
+    }
+  })();
+
+  inflightMintRequests.set(cacheKey, task);
   try {
-    const response = await fetchImpl(rpcUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'getAccountInfo',
-        params: [mintAddress, { encoding: 'jsonParsed' }],
-      }),
-    });
-
-    if (!response.ok) {
-      return {
-        mintAddress,
-        mintAuthority: null,
-        freezeAuthority: null,
-        decimals: null,
-        supply: null,
-        source: 'unavailable',
-        error: `Solana RPC HTTP ${response.status}`,
-      };
-    }
-
-    const payload = (await response.json()) as RpcAccountResponse;
-    const info = payload.result?.value?.data?.parsed?.info;
-    if (!info) {
-      return {
-        mintAddress,
-        mintAuthority: null,
-        freezeAuthority: null,
-        decimals: null,
-        supply: null,
-        source: 'unavailable',
-        error: payload.error?.message ?? 'Mint metadata unavailable on RPC',
-      };
-    }
-
-    const result: SolanaMintAuthorities = {
-      mintAddress,
-      mintAuthority: info.mintAuthority ?? null,
-      freezeAuthority: info.freezeAuthority ?? null,
-      decimals: typeof info.decimals === 'number' ? info.decimals : null,
-      supply: typeof info.supply === 'string' ? info.supply : null,
-      source: 'solana-rpc',
-    };
-    mintCache.set(mintAddress, result);
-    return result;
-  } catch (err) {
-    return {
-      mintAddress,
-      mintAuthority: null,
-      freezeAuthority: null,
-      decimals: null,
-      supply: null,
-      source: 'unavailable',
-      error: err instanceof Error ? err.message : 'Solana RPC request failed',
-    };
+    return await task;
+  } finally {
+    inflightMintRequests.delete(cacheKey);
   }
 }
 

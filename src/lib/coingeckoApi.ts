@@ -241,6 +241,7 @@ export function looksLikeSolanaAddress(input: string): boolean {
 export async function searchSolanaPools(
   query: string,
   settings: ApiSettings,
+  bypassCache = false,
 ): Promise<NormalizedPool[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
@@ -251,6 +252,7 @@ export async function searchSolanaPools(
       const payload = await fetchCoinGeckoJson<GeckoPoolListPayload>(
         `/networks/solana/tokens/${encodeURIComponent(trimmed)}/pools?include=base_token,quote_token,dex&page=1`,
         settings,
+        { bypassCache },
       );
       const pools = normalizePoolsPayload(payload);
       if (pools.length > 0) return pools;
@@ -263,6 +265,7 @@ export async function searchSolanaPools(
   const payload = await fetchCoinGeckoJson<GeckoPoolListPayload>(
     `/search/pools?query=${encodeURIComponent(trimmed)}&network=solana&include=base_token,quote_token,dex`,
     settings,
+    { bypassCache },
   );
   return normalizePoolsPayload(payload);
 }
@@ -281,12 +284,14 @@ export async function fetchTokenSecurityInfo(
 export async function fetchMultiPools(
   poolAddresses: string[],
   settings: ApiSettings,
+  bypassCache = false,
 ): Promise<NormalizedPool[]> {
   const clean = poolAddresses.filter((a) => looksLikeSolanaAddress(a)).slice(0, 30);
   if (clean.length === 0) return [];
   const payload = await fetchCoinGeckoJson<GeckoPoolListPayload>(
     `/networks/solana/pools/multi/${clean.join(',')}?include=base_token,quote_token,dex`,
     settings,
+    { bypassCache },
   );
   return normalizePoolsPayload(payload);
 }

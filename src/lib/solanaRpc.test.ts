@@ -70,4 +70,36 @@ describe('solanaRpc', () => {
     const holdings = await fetchWalletSplHoldings('Wallet111', 'https://api.mainnet-beta.solana.com', mockFetch);
     expect(holdings).toEqual([{ mint: 'MintA', uiAmount: 12.5 }]);
   });
+
+  it('deduplicates concurrent in-flight mint authority RPC calls and scopes cache by RPC URL', async () => {
+    const mockFetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          result: {
+            value: {
+              data: {
+                parsed: {
+                  info: { mintAuthority: null, freezeAuthority: null, decimals: 6, supply: '1000' },
+                },
+              },
+            },
+          },
+        }),
+        { status: 200 },
+      ),
+    ) as unknown as typeof fetch;
+
+    const mint = 'DedupMintTest111111111111111111111111111111';
+    const [a, b] = await Promise.all([
+      fetchSolanaMintAuthorities(mint, 'https://rpc-a.example', mockFetch),
+      fetchSolanaMintAuthorities(mint, 'https://rpc-a.example', mockFetch),
+    ]);
+    expect(a.source).toBe('solana-rpc');
+    expect(b.source).toBe('solana-rpc');
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+
+    await fetchSolanaMintAuthorities(mint, 'https://rpc-b.example', mockFetch);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
 });
