@@ -36,7 +36,9 @@ async function main() {
     ['token_info_bonk', `${BASE}/networks/solana/tokens/${BONK_MINT}/info`],
   ];
 
-  for (const [label, url] of checks) {
+  for (let i = 0; i < checks.length; i++) {
+    if (i > 0) await new Promise((r) => setTimeout(r, 2300));
+    const [label, url] = checks[i];
     const res = await checkEndpoint(label, url);
     if (!res.ok) {
       report.endpoints.push({ label, status: res.status, rateLimited: true, ms: res.ms });

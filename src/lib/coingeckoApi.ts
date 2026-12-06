@@ -6,7 +6,8 @@ import {
   type GeckoTokenInfoPayload,
 } from './normalize';
 
-const CACHE_TTL_MS = 60_000;
+const CACHE_TTL_MS = 90_000;
+export const PUBLIC_MIN_GAP_MS = 2_300;
 const DEFAULT_SOLANA_RPC =
   (import.meta.env?.VITE_SOLANA_RPC_URL as string | undefined) ||
   'https://solana-rpc.publicnode.com';
@@ -20,6 +21,25 @@ interface CacheEntry<T> {
 
 const memoryCache = new Map<string, CacheEntry<unknown>>();
 const inflight = new Map<string, Promise<unknown>>();
+let publicQueueTail: Promise<void> = Promise.resolve();
+let lastPublicDispatchMs = 0;
+
+function pacePublicRequest(tier: ApiSettings['tier'], skipPacing: boolean): Promise<void> {
+  if (tier !== 'public' || skipPacing) return Promise.resolve();
+  const prev = publicQueueTail;
+  let release!: () => void;
+  publicQueueTail = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return prev.then(async () => {
+    const elapsed = Date.now() - lastPublicDispatchMs;
+    if (elapsed < PUBLIC_MIN_GAP_MS) {
+      await sleep(PUBLIC_MIN_GAP_MS - elapsed);
+    }
+    lastPublicDispatchMs = Date.now();
+    release();
+  });
+}
 
 export class RateLimitError extends Error {
   readonly retryAfterSeconds: number;
@@ -70,6 +90,7 @@ export function saveApiSettings(settings: ApiSettings): void {
 
 export function clearApiCache(): void {
   memoryCache.clear();
+  lastPublicDispatchMs = 0;
   if (typeof window !== 'undefined' && window.sessionStorage) {
     for (let i = window.sessionStorage.length - 1; i >= 0; i--) {
       const k = window.sessionStorage.key(i);
@@ -160,7 +181,7 @@ async function sleep(ms: number): Promise<void> {
 export async function fetchCoinGeckoJson<T>(
   path: string,
   settings: ApiSettings,
-  options: { bypassCache?: boolean; fetchImpl?: typeof fetch; maxRetries?: number } = {},
+  options: { bypassCache?: boolean; fetchImpl?: typeof fetch; maxRetries?: number; pace?: boolean } = {},
 ): Promise<T> {
   const { url, headers } = buildEndpointRequest(path, settings);
   const cacheKey = `${settings.tier}:${path}`;
@@ -177,17 +198,36 @@ export async function fetchCoinGeckoJson<T>(
 
   const fetchFn = options.fetchImpl ?? fetch;
   const maxRetries = options.maxRetries ?? 1;
+  const skipPacing = options.fetchImpl !== undefined && !options.pace;
 
   const task = (async () => {
     let attempt = 0;
     while (true) {
-      const response = await fetchFn(url, { headers });
+      await pacePublicRequest(settings.tier, skipPacing);
+      let response: Response;
+      try {
+        response = await fetchFn(url, { headers });
+      } catch (err) {
+        // Browser surfaces CORS-stripped HTTP 429 or transient network blocks as TypeError
+        if (settings.tier === 'public' && attempt < maxRetries) {
+          attempt += 1;
+          if (!skipPacing) await sleep(PUBLIC_MIN_GAP_MS);
+          continue;
+        }
+        if (settings.tier === 'public' && err instanceof TypeError) {
+          throw new RateLimitError(
+            20,
+            'CoinGecko public API is temporarily rate-limited or unreachable. Retry shortly or add a free CoinGecko Demo/Analyst API key.',
+          );
+        }
+        throw err;
+      }
       if (response.status === 429) {
         const retryHeader = Number(response.headers.get('retry-after'));
-        const retrySec = Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : 15;
+        const retrySec = Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : 20;
         if (attempt < maxRetries && retrySec <= 4) {
           attempt += 1;
-          await sleep(retrySec * 1000);
+          if (!skipPacing) await sleep(Math.max(retrySec * 1000, PUBLIC_MIN_GAP_MS));
           continue;
         }
         throw new RateLimitError(retrySec);

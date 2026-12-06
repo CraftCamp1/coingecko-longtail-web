@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  PUBLIC_MIN_GAP_MS,
   RateLimitError,
   buildEndpointRequest,
   clearApiCache,
@@ -116,5 +117,48 @@ describe('coingeckoApi', () => {
     expect(first.data[0].id).toBe('solana_pool_1');
     expect(refreshed.data[0].id).toBe('solana_pool_2');
     expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('spaces consecutive public requests by at least PUBLIC_MIN_GAP_MS', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-07T00:00:00Z'));
+      const timestamps: number[] = [];
+      const mockFetch = vi.fn(async () => {
+        timestamps.push(Date.now());
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }) as unknown as typeof fetch;
+
+      const p1 = fetchCoinGeckoJson('/networks/solana/trending_pools', PUBLIC_SETTINGS, {
+        fetchImpl: mockFetch,
+        pace: true,
+      });
+      const p2 = fetchCoinGeckoJson('/networks/solana/new_pools', PUBLIC_SETTINGS, {
+        fetchImpl: mockFetch,
+        pace: true,
+      });
+
+      await vi.advanceTimersByTimeAsync(PUBLIC_MIN_GAP_MS + 100);
+      await Promise.all([p1, p2]);
+
+      expect(timestamps).toHaveLength(2);
+      expect(timestamps[1] - timestamps[0]).toBeGreaterThanOrEqual(PUBLIC_MIN_GAP_MS);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('retries once on public network TypeError and throws RateLimitError if blocked again', async () => {
+    const failingFetch = vi.fn(async () => {
+      throw new TypeError('Failed to fetch');
+    }) as unknown as typeof fetch;
+
+    await expect(
+      fetchCoinGeckoJson('/networks/solana/trending_pools', PUBLIC_SETTINGS, {
+        fetchImpl: failingFetch,
+        maxRetries: 1,
+      }),
+    ).rejects.toThrow(RateLimitError);
+    expect(failingFetch).toHaveBeenCalledTimes(2);
   });
 });
