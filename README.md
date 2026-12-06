@@ -21,28 +21,45 @@ Everyday Solana users often paste a memecoin or newly launched token mint into a
 - **Shareable URL State:** All active tabs, risk tiers, liquidity floors, DEX filters, sort order, and inspected pool links sync cleanly into the URL.
 - **BYO CoinGecko API Key (Local Only):** Works out of the box on CoinGecko's free public Solana on-chain API (`$0`), or add your own CoinGecko Demo (`x-cg-demo-api-key`) or Analyst/Pro (`x-cg-pro-api-key`) key in the in-app **API Settings** modal (stored strictly in browser `localStorage`).
 
-## CoinGecko Endpoints Used
+## Screenshots
 
-- `GET /networks/solana/trending_pools?include=base_token,quote_token,dex&page=1`
-- `GET /networks/solana/new_pools?include=base_token,quote_token,dex&page=1`
-- `GET /networks/solana/tokens/{address}/pools?include=base_token,quote_token,dex&page=1`
-- `GET /networks/solana/tokens/{address}/info`
-- `GET /networks/solana/pools/multi/{addresses}?include=base_token,quote_token,dex`
-- `GET /search/pools?query={q}&network=solana&include=base_token,quote_token,dex`
+| Trending Solana Pools Feed | Pre-Swap Risk & Solana RPC Check | New Pools Discovery |
+| --- | --- | --- |
+| ![Trending Solana Pools](docs/screenshots/01-trending-feed.png) | ![BONK Pre-Swap Risk & Solana RPC Modal](docs/screenshots/02-preswap-risk-modal.png) | ![New Solana Pools Feed](docs/screenshots/03-new-pools-feed.png) |
+
+## How CoinGecko API Is Used
+
+CoinGecko's Solana on-chain market data powers every pool feed, mint search, risk calculation, and token safety indicator in `src/lib/coingeckoApi.ts` and `src/lib/riskScore.ts`, with "Powered by CoinGecko API" attribution in the header and footer:
+
+- `GET /networks/solana/trending_pools?include=base_token,quote_token,dex&page=1` — populates the live Trending Solana feed
+- `GET /networks/solana/new_pools?include=base_token,quote_token,dex&page=1` — surfaces newly launched pools for rug/liquidity risk checks
+- `GET /networks/solana/tokens/{address}/pools?include=base_token,quote_token,dex&page=1` — looks up all pools for a pasted SPL mint
+- `GET /networks/solana/tokens/{address}/info` — enriches the inspection modal with GeckoTerminal trust score and top-10 holder concentration
+- `GET /networks/solana/pools/multi/{addresses}?include=base_token,quote_token,dex` — refreshes saved Watchlist pools in a single batch call
+- `GET /search/pools?query={q}&network=solana&include=base_token,quote_token,dex` — resolves token symbols (`BONK`, `JUP`, `WIF`, etc.) to Solana pools
 
 Base URL routing in `src/lib/coingeckoApi.ts`:
-- **Public tier (default):** `https://api.geckoterminal.com/api/v2`
+- **Public tier (default, `$0`):** `https://api.geckoterminal.com/api/v2`
 - **Demo tier:** `https://api.coingecko.com/api/v3/onchain` (`x-cg-demo-api-key`)
 - **Analyst / Pro tier:** `https://pro-api.coingecko.com/api/v3/onchain` (`x-cg-pro-api-key`)
 
+## How Solana Is Used
+
+- **Live On-Chain SPL Mint Safety (`src/lib/solanaRpc.ts`):** When inspecting any pool, LongTail Pulse queries Solana mainnet JSON-RPC (`getAccountInfo` with `jsonParsed` encoding against `VITE_SOLANA_RPC_URL`, defaulting to `https://solana-rpc.publicnode.com`) to verify live SPL **Mint Authority** (fixed vs mintable supply) and **Freeze Authority** (whether an authority can freeze user token accounts).
+- **Read-Only Solana Wallet Scan (`src/lib/solanaRpc.ts`):** Users can optionally connect Phantom or Solflare (`window.solana`) with zero signing and zero transactions; the app calls `getTokenAccountsByOwner` for SPL Token and Token-2022 accounts to surface held mints for one-click pre-swap checks.
+- **Solana DEX Coverage:** Filters and compares pools across Solana DEX venues (Raydium, Raydium CLMM, Meteora, Orca, PumpSwap, etc.) with direct links to Solscan and GeckoTerminal.
+
 ## Local Development & Verification
 
+Copy `.env.example` to `.env` if you want build-time defaults (no API key is required for the public tier; never commit real keys):
+
 ```bash
+cp .env.example .env
 npm install
-npm test          # Vitest unit tests (risk scoring, normalization, API client, URL state, Solana RPC)
-npm run build     # TypeScript strict check + Vite production bundle
+npm test             # Vitest unit tests (risk scoring, normalization, API client, URL state, Solana RPC)
+npm run build        # TypeScript strict check + Vite production bundle
 npm run verify:live  # Live check against public CoinGecko Solana endpoints + Solana mainnet RPC
-npm run dev       # Local dev server
+npm run dev          # Local dev server
 ```
 
 ## Related Developer Tools (Hosted MCP for Crypto & Trading Agents)
