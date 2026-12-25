@@ -1,8 +1,23 @@
 # LongTail Pulse — Solana Pre-Swap Risk Check
 
-**Live Demo:** https://craftcamp1.github.io/coingecko-longtail-web/
+[Live demo](https://craftcamp1.github.io/coingecko-longtail-web/) · [CI](https://github.com/CraftCamp1/coingecko-longtail-web/actions/workflows/deploy.yml) · [MIT license](LICENSE)
 
-Plain-English pre-swap risk checks and live long-tail Solana pool discovery, **Powered by CoinGecko API**. Built for the **Long Tail: A CoinGecko API Hackathon on Solana (Consumer Apps Track)**.
+A React and TypeScript app for exploring Solana pools and inspecting liquidity, trading activity, mint authority, and freeze authority. Market data comes from CoinGecko / GeckoTerminal; mint checks use read-only Solana RPC. Originally built for the CoinGecko API hackathon's Consumer Apps track.
+
+## Quick start
+
+Use Node.js 22 or 24 and npm. No API key or wallet is required for the default public data tier; fetching pools requires internet access.
+
+```bash
+git clone https://github.com/CraftCamp1/coingecko-longtail-web.git
+cd coingecko-longtail-web
+npm ci
+npm run dev
+```
+
+Open the local URL printed by Vite (normally `http://localhost:5173`). Select **Trending** or **New Pools**, then inspect a pool or search for `BONK`. Public API requests are paced and cached; rate limits or RPC outages can still prevent data loading.
+
+The 0–100 score is a deterministic risk heuristic, not proof that a token is safe to trade. This app does not sign or submit transactions.
 
 ## What It Does
 
@@ -51,16 +66,24 @@ Base URL routing in `src/lib/coingeckoApi.ts`:
 
 ## Local Development & Verification
 
-Copy `.env.example` to `.env` if you want build-time defaults (no API key is required for the public tier; never commit real keys):
+From a clone installed with `npm ci`:
 
 ```bash
-cp .env.example .env
-npm install
-npm test             # Vitest unit tests (risk scoring, normalization, API client, URL state, Solana RPC)
-npm run build        # TypeScript strict check + Vite production bundle
-npm run verify:live  # Live check against public CoinGecko Solana endpoints + Solana mainnet RPC
-npm run dev          # Local dev server
+npm run typecheck    # Strict TypeScript check without emitting files
+npm test             # Offline Vitest tests; API/RPC calls are mocked
+npm run build        # TypeScript check + Vite production bundle
+npm run preview      # Serve the production bundle locally
 ```
+
+CI runs the tests and production build on pull requests. Only pushes to `main` and manual runs deploy to GitHub Pages.
+
+`npm run verify:live` separately checks public CoinGecko / GeckoTerminal endpoints and Solana mainnet RPC. It requires internet access, can report rate limits or fail on upstream outages, and is intentionally not a CI gate. Inspect the report for individual endpoint and RPC failures; an exit code of zero alone does not prove all upstream checks succeeded.
+
+### Optional configuration
+
+Copy `.env.example` to `.env` only if you need build-time defaults; the public tier works without it. **Every `VITE_*` value is embedded in the client bundle and visible to visitors.** Do not put private API keys in a deployed build. For personal use, enter a key in **API Settings** instead; it is stored in that browser's `localStorage` and sent to the selected API provider. Never commit `.env` files or real keys.
+
+`VITE_SOLANA_RPC_URL` selects the read-only RPC endpoint. The default is `https://solana-rpc.publicnode.com`.
 
 ## Related Developer Tools (Hosted MCP for Crypto & Trading Agents)
 
