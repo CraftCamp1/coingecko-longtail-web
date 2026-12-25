@@ -5,7 +5,9 @@ import {
   buildEndpointRequest,
   clearApiCache,
   fetchCoinGeckoJson,
+  loadApiSettings,
   looksLikeSolanaAddress,
+  saveApiSettings,
 } from './coingeckoApi';
 import type { ApiSettings } from '../types';
 
@@ -63,6 +65,64 @@ describe('coingeckoApi', () => {
         maxRetries: 0,
       }),
     ).rejects.toThrow(RateLimitError);
+  });
+
+  it('respects a public Retry-After date across queued requests and recovers', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2025-01-01T00:00:00Z'));
+      const fetchImpl = vi.fn<typeof fetch>()
+        .mockResolvedValueOnce(new Response(null, {
+          status: 429,
+          headers: { 'Retry-After': new Date(Date.now() + 10_000).toUTCString() },
+        }))
+        .mockResolvedValueOnce(Response.json({ data: [] }));
+      const options = { fetchImpl, pace: true };
+      const first = fetchCoinGeckoJson('/trending', PUBLIC_SETTINGS, options);
+      const queued = fetchCoinGeckoJson('/new', PUBLIC_SETTINGS, options);
+      const results = Promise.allSettled([first, queued]);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await results).toMatchObject([
+        { status: 'rejected', reason: { retryAfterSeconds: 10 } },
+        { status: 'rejected', reason: { name: 'RateLimitError' } },
+      ]);
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      await expect(fetchCoinGeckoJson('/new', PUBLIC_SETTINGS, options)).resolves.toEqual({ data: [] });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps fetching and caching in memory when storage access is denied', async () => {
+    vi.stubGlobal('window', {
+      get localStorage() { throw new DOMException('Denied', 'SecurityError'); },
+      get sessionStorage() { throw new DOMException('Denied', 'SecurityError'); },
+    });
+    try {
+      expect(loadApiSettings().solanaRpcUrl).toBeTruthy();
+      expect(saveApiSettings(PUBLIC_SETTINGS)).toBe(false);
+      const fetchImpl = vi.fn(async () => Response.json({ data: [] }));
+      await fetchCoinGeckoJson('/feed', PUBLIC_SETTINGS, { fetchImpl });
+      await fetchCoinGeckoJson('/feed', PUBLIC_SETTINGS, { fetchImpl });
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('does not restore stale data when a request completes after settings change', async () => {
+    let finish!: (value: Response) => void;
+    const pending = new Promise<Response>((resolve) => { finish = resolve; });
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockReturnValueOnce(pending)
+      .mockResolvedValueOnce(Response.json('fresh'));
+    const request = () => fetchCoinGeckoJson('/feed', PUBLIC_SETTINGS, { fetchImpl });
+    const old = request();
+    clearApiCache();
+    await expect(request()).resolves.toBe('fresh');
+    finish(Response.json('stale'));
+    await old;
+    await expect(request()).resolves.toBe('fresh');
   });
 
   it('caches successful JSON payloads and avoids duplicate fetches', async () => {

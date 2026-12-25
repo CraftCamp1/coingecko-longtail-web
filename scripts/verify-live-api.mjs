@@ -10,7 +10,10 @@ const SOLANA_RPC = process.env.VITE_SOLANA_RPC_URL || 'https://solana-rpc.public
 
 async function checkEndpoint(label, url) {
   const started = Date.now();
-  const res = await fetch(url, { headers: { Accept: 'application/json' } });
+  const res = await fetch(url, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(15_000),
+  });
   const ms = Date.now() - started;
   if (res.status === 429) {
     return { label, url, status: 429, ok: false, rateLimited: true, ms };
@@ -42,7 +45,8 @@ async function main() {
     const res = await checkEndpoint(label, url);
     if (!res.ok) {
       report.endpoints.push({ label, status: res.status, rateLimited: true, ms: res.ms });
-      continue;
+      process.exitCode = 1;
+      break;
     }
     const isList = Array.isArray(res.json?.data);
     const count = isList ? res.json.data.length : res.json?.data ? 1 : 0;
@@ -64,6 +68,7 @@ async function main() {
   const rpcStarted = Date.now();
   try {
     const rpcRes = await fetch(SOLANA_RPC, {
+      signal: AbortSignal.timeout(15_000),
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -74,31 +79,27 @@ async function main() {
       }),
     });
     const rpcMs = Date.now() - rpcStarted;
-    if (rpcRes.ok) {
-      const rpcJson = await rpcRes.json();
-      const info = rpcJson?.result?.value?.data?.parsed?.info ?? null;
-      report.solanaRpc = {
-        endpoint: SOLANA_RPC,
-        status: rpcRes.status,
-        ms: rpcMs,
-        mint: BONK_MINT,
-        mintAuthority: info?.mintAuthority ?? null,
-        freezeAuthority: info?.freezeAuthority ?? null,
-        decimals: info?.decimals ?? null,
-      };
-    } else {
-      report.solanaRpc = {
-        endpoint: SOLANA_RPC,
-        status: rpcRes.status,
-        ms: rpcMs,
-        gracefulFallback: true,
-      };
+    if (!rpcRes.ok) throw new Error(`Solana RPC HTTP ${rpcRes.status}`);
+    const rpcJson = await rpcRes.json();
+    const parsed = rpcJson?.result?.value?.data?.parsed;
+    const info = parsed?.info;
+    const validAuthority = (value) => value === null || (typeof value === 'string' && value.trim().length > 0);
+    if (rpcJson?.error || parsed?.type !== 'mint' ||
+        !validAuthority(info?.mintAuthority) || !validAuthority(info?.freezeAuthority)) {
+      throw new Error('Invalid Solana mint account response');
     }
-  } catch (err) {
     report.solanaRpc = {
-      endpoint: SOLANA_RPC,
+      status: rpcRes.status,
+      ms: rpcMs,
+      mint: BONK_MINT,
+      mintAuthority: info.mintAuthority,
+      freezeAuthority: info.freezeAuthority,
+      decimals: info.decimals,
+    };
+  } catch (err) {
+    process.exitCode = 1;
+    report.solanaRpc = {
       error: err instanceof Error ? err.message : String(err),
-      gracefulFallback: true,
     };
   }
 

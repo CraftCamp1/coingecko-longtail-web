@@ -5,6 +5,7 @@ interface RpcAccountResponse {
     value?: {
       data?: {
         parsed?: {
+          type?: string;
           info?: {
             mintAuthority?: string | null;
             freezeAuthority?: string | null;
@@ -35,8 +36,12 @@ interface RpcTokenAccountsResponse {
   };
 }
 
-const mintCache = new Map<string, SolanaMintAuthorities>();
+const mintCache = new Map<string, { value: SolanaMintAuthorities; expiresAt: number }>();
 const inflightMintRequests = new Map<string, Promise<SolanaMintAuthorities>>();
+
+function isAuthority(value: unknown): value is string | null {
+  return value === null || (typeof value === 'string' && value.trim().length > 0);
+}
 
 /**
  * Direct read-only Solana JSON-RPC check for live on-chain SPL Mint & Freeze authorities.
@@ -49,7 +54,7 @@ export async function fetchSolanaMintAuthorities(
 ): Promise<SolanaMintAuthorities> {
   const cacheKey = `${rpcUrl}:${mintAddress}`;
   const cached = mintCache.get(cacheKey);
-  if (cached) return cached;
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
 
   const existing = inflightMintRequests.get(cacheKey);
   if (existing) return existing;
@@ -57,6 +62,7 @@ export async function fetchSolanaMintAuthorities(
   const task = (async (): Promise<SolanaMintAuthorities> => {
     try {
       const response = await fetchImpl(rpcUrl, {
+        signal: AbortSignal.timeout(15_000),
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -67,41 +73,28 @@ export async function fetchSolanaMintAuthorities(
         }),
       });
 
-      if (!response.ok) {
-        return {
-          mintAddress,
-          mintAuthority: null,
-          freezeAuthority: null,
-          decimals: null,
-          supply: null,
-          source: 'unavailable',
-          error: `Solana RPC HTTP ${response.status}`,
-        };
-      }
+      if (!response.ok) throw new Error(`Solana RPC HTTP ${response.status}`);
 
       const payload = (await response.json()) as RpcAccountResponse;
-      const info = payload.result?.value?.data?.parsed?.info;
-      if (!info) {
-        return {
-          mintAddress,
-          mintAuthority: null,
-          freezeAuthority: null,
-          decimals: null,
-          supply: null,
-          source: 'unavailable',
-          error: payload.error?.message ?? 'Mint metadata unavailable on RPC',
-        };
+      const parsed = payload.result?.value?.data?.parsed;
+      const info = parsed?.info;
+      // Only explicit nulls on a parsed mint prove an authority was revoked.
+      if (
+        payload.error || parsed?.type !== 'mint' || !info ||
+        !isAuthority(info.mintAuthority) || !isAuthority(info.freezeAuthority)
+      ) {
+        throw new Error(payload.error?.message ?? 'Mint metadata unavailable on RPC');
       }
 
       const result: SolanaMintAuthorities = {
         mintAddress,
-        mintAuthority: info.mintAuthority ?? null,
-        freezeAuthority: info.freezeAuthority ?? null,
+        mintAuthority: info.mintAuthority,
+        freezeAuthority: info.freezeAuthority,
         decimals: typeof info.decimals === 'number' ? info.decimals : null,
         supply: typeof info.supply === 'string' ? info.supply : null,
         source: 'solana-rpc',
       };
-      mintCache.set(cacheKey, result);
+      mintCache.set(cacheKey, { value: result, expiresAt: Date.now() + 90_000 });
       return result;
     } catch (err) {
       return {
@@ -148,6 +141,7 @@ export async function fetchWalletSplHoldings(
   fetchImpl: typeof fetch = fetch,
 ): Promise<WalletHolding[]> {
   const response = await fetchImpl(rpcUrl, {
+    signal: AbortSignal.timeout(15_000),
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -162,10 +156,11 @@ export async function fetchWalletSplHoldings(
     }),
   });
 
-  if (!response.ok) return [];
+  if (!response.ok) throw new Error(`Solana RPC HTTP ${response.status}`);
   const payload = (await response.json()) as RpcTokenAccountsResponse;
+  if (!Array.isArray(payload.result?.value)) throw new Error('Unable to read wallet balances from Solana RPC.');
   const holdings: WalletHolding[] = [];
-  for (const item of payload.result?.value ?? []) {
+  for (const item of payload.result.value) {
     const info = item.account?.data?.parsed?.info;
     const uiAmount = info?.tokenAmount?.uiAmount ?? 0;
     if (info?.mint && uiAmount > 0) {

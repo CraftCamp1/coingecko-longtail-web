@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { Modal } from './Modal';
 import type { ApiSettings, ApiTier } from '../types';
 
 interface ApiKeyModalProps {
@@ -12,33 +13,19 @@ export function ApiKeyModal({ settings, onSave, onClose }: ApiKeyModalProps) {
   const [apiKey, setApiKey] = useState(settings.apiKey);
   const [solanaRpcUrl, setSolanaRpcUrl] = useState(settings.solanaRpcUrl);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onSave({
       tier: apiKey.trim() ? tier : 'public',
-      apiKey: apiKey.trim(),
+      apiKey: tier === 'public' ? '' : apiKey.trim(),
       solanaRpcUrl: solanaRpcUrl.trim() || 'https://solana-rpc.publicnode.com',
     });
     onClose();
   };
 
   return (
-    <div className="modal-backdrop" role="presentation" onClick={onClose}>
-      <div
-        className="modal-panel modal-panel-sm"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="api-settings-title"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <Modal titleId="api-settings-title" onClose={onClose}>
+      <div className="modal-panel modal-panel-sm">
         <div className="modal-header">
           <h2 id="api-settings-title" className="modal-title">
             CoinGecko API & RPC Settings
@@ -50,10 +37,8 @@ export function ApiKeyModal({ settings, onSave, onClose }: ApiKeyModalProps) {
 
         <form onSubmit={handleSubmit} className="settings-form">
           <p className="muted-note">
-            Works out of the box with CoinGecko&apos;s public Solana endpoints ($0). Add your own
-            CoinGecko Demo or Analyst/Pro key (Long Tail hackathon builders can claim a free
-            Analyst key by Dec 12) for higher rate limits. Keys stay strictly in your
-            browser&apos;s <code>localStorage</code>.
+            Public access uses GeckoTerminal without a key. For higher limits, add a Demo or Pro
+            key. This browser saves it locally and sends it to CoinGecko with your requests.
           </p>
 
           <label className="field-group">
@@ -71,9 +56,11 @@ export function ApiKeyModal({ settings, onSave, onClose }: ApiKeyModalProps) {
 
           {tier !== 'public' && (
             <label className="field-group">
-              <span>API Key (stored locally only)</span>
+              <span>API Key</span>
               <input
                 type="password"
+                required
+                pattern=".*\S.*"
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
                 placeholder="CG-..."
@@ -112,6 +99,6 @@ export function ApiKeyModal({ settings, onSave, onClose }: ApiKeyModalProps) {
           </div>
         </form>
       </div>
-    </div>
+    </Modal>
   );
 }

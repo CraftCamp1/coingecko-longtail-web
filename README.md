@@ -77,7 +77,7 @@ npm run preview      # Serve the production bundle locally
 
 CI runs the tests and production build on pull requests. Only pushes to `main` and manual runs deploy to GitHub Pages.
 
-`npm run verify:live` separately checks public CoinGecko / GeckoTerminal endpoints and Solana mainnet RPC. It requires internet access, can report rate limits or fail on upstream outages, and is intentionally not a CI gate. Inspect the report for individual endpoint and RPC failures; an exit code of zero alone does not prove all upstream checks succeeded.
+`npm run verify:live` separately checks public CoinGecko / GeckoTerminal endpoints and Solana mainnet RPC. It requires internet access, can report rate limits or fail on upstream outages, and is intentionally not a CI gate. The script exits with a nonzero status if an endpoint fails, GeckoTerminal rate-limits requests, or the RPC response lacks valid mint authority data.
 
 ### Optional configuration
 

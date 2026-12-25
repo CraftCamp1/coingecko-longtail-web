@@ -11,6 +11,7 @@ describe('solanaRpc', () => {
             value: {
               data: {
                 parsed: {
+                  type: 'mint',
                   info: {
                     mintAuthority: null,
                     freezeAuthority: null,
@@ -36,6 +37,36 @@ describe('solanaRpc', () => {
     expect(res.mintAuthority).toBeNull();
     expect(res.freezeAuthority).toBeNull();
     expect(res.decimals).toBe(5);
+  });
+
+  it.each([
+    { type: 'account', info: { mintAuthority: null, freezeAuthority: null } },
+    { type: 'mint', info: { mintAuthority: null } },
+    { type: 'mint', info: { mintAuthority: '', freezeAuthority: null } },
+    { type: 'mint', info: { mintAuthority: null, freezeAuthority: {} } },
+  ])('never reports revoked authorities for incomplete or non-mint data: %o', async (parsed) => {
+    const fetchImpl = async () => Response.json({ result: { value: { data: { parsed } } } });
+    const res = await fetchSolanaMintAuthorities('Incomplete', 'https://rpc.example', fetchImpl);
+    expect(res.source).toBe('unavailable');
+  });
+
+  it('refreshes cached authority status after 90 seconds', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchImpl = vi.fn(async () => {
+        const parsed = { type: 'mint', info: { mintAuthority: 'Active', freezeAuthority: null } };
+        return Response.json({ result: { value: { data: { parsed } } } });
+      });
+      const check = () => fetchSolanaMintAuthorities('Refresh', 'https://rpc.example', fetchImpl);
+      expect((await check()).mintAuthority).toBe('Active');
+      await check();
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(90_000);
+      await check();
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('falls back gracefully on RPC HTTP errors without throwing', async () => {
@@ -80,6 +111,7 @@ describe('solanaRpc', () => {
             value: {
               data: {
                 parsed: {
+                  type: 'mint',
                   info: { mintAuthority: null, freezeAuthority: null, decimals: 6, supply: '1000' },
                 },
               },
