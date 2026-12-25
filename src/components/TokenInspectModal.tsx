@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Modal } from './Modal';
 import type {
   ApiSettings,
   NormalizedPool,
@@ -50,16 +51,6 @@ export function TokenInspectModal({
     };
   }, [pool.baseMint, settings]);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [onClose]);
-
   const handleCopyMint = async () => {
     try {
       await navigator.clipboard.writeText(pool.baseMint);
@@ -71,14 +62,8 @@ export function TokenInspectModal({
   };
 
   return (
-    <div className="modal-backdrop" role="presentation" onClick={onClose}>
-      <div
-        className="modal-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="inspect-title"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <Modal titleId="inspect-title" onClose={onClose}>
+      <div className="modal-panel">
         <div className="modal-header">
           <div className="token-identity">
             {(tokenInfo?.imageUrl ?? pool.baseImageUrl) ? (
@@ -185,7 +170,7 @@ export function TokenInspectModal({
                 <strong className="mono">
                   {tokenInfo?.gtScore !== null && tokenInfo?.gtScore !== undefined
                     ? `${tokenInfo.gtScore.toFixed(1)} / 100`
-                    : 'Not scored yet'}
+                    : tokenInfo ? 'Not scored yet' : 'Unavailable'}
                 </strong>
               </div>
               <div className="check-box">
@@ -268,6 +253,6 @@ export function TokenInspectModal({
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

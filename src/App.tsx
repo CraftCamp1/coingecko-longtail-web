@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ApiSettings, FeedTab, FilterState, NormalizedPool, RiskFilter, SortOption } from './types';
 import {
   RateLimitError,
@@ -25,7 +25,6 @@ const QUICK_CHECKS = [
 ];
 
 function loadWatchlist(): string[] {
-  if (typeof window === 'undefined' || !window.localStorage) return [];
   try {
     const raw = window.localStorage.getItem(WATCHLIST_KEY);
     if (!raw) return [];
@@ -50,6 +49,7 @@ export function App() {
 
   const [watchlist, setWatchlist] = useState<string[]>(() => loadWatchlist());
   const [inspectedPool, setInspectedPool] = useState<NormalizedPool | null>(null);
+  const [settingsSaved, setSettingsSaved] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const [mcpCmdCopied, setMcpCmdCopied] = useState(false);
@@ -72,9 +72,13 @@ export function App() {
   const activeWatchlistKey =
     !filters.query && filters.tab === 'watchlist' ? watchlist.join(',') : '';
 
+  const latestRequest = useRef(0);
   const loadFeed = useCallback(
     async (bypassCache = false) => {
+      const request = ++latestRequest.current;
       setLoading(true);
+      setPools([]);
+      setLastUpdated(null);
       setErrorMsg(null);
       setIsRateLimited(false);
 
@@ -90,9 +94,11 @@ export function App() {
           const list = activeWatchlistKey ? activeWatchlistKey.split(',') : [];
           data = list.length > 0 ? await fetchMultiPools(list, settings, bypassCache) : [];
         }
+        if (request !== latestRequest.current) return;
         setPools(data);
         setLastUpdated(new Date());
       } catch (err) {
+        if (request !== latestRequest.current) return;
         if (err instanceof RateLimitError) {
           setIsRateLimited(true);
           setErrorMsg(err.message);
@@ -102,7 +108,7 @@ export function App() {
           );
         }
       } finally {
-        setLoading(false);
+        if (request === latestRequest.current) setLoading(false);
       }
     },
     [filters.query, filters.tab, settings, activeWatchlistKey],
@@ -116,9 +122,7 @@ export function App() {
   useEffect(() => {
     if (!filters.token || inspectedPool || pools.length === 0) return;
     const match = pools.find(
-      (p) =>
-        p.address.toLowerCase() === filters.token.toLowerCase() ||
-        p.baseMint.toLowerCase() === filters.token.toLowerCase(),
+      (p) => p.address === filters.token || p.baseMint === filters.token,
     );
     if (match) setInspectedPool(match);
   }, [filters.token, inspectedPool, pools]);
@@ -245,7 +249,7 @@ export function App() {
   }, []);
 
   const handleSaveSettings = (next: ApiSettings) => {
-    saveApiSettings(next);
+    setSettingsSaved(saveApiSettings(next));
     setSettings(next);
   };
 
@@ -304,7 +308,7 @@ export function App() {
               aria-label="Solana token address or symbol"
               className="search-input"
             />
-            {searchInput && (
+            {(searchInput || filters.query) && (
               <button
                 type="button"
                 className="btn-ghost"
@@ -336,6 +340,11 @@ export function App() {
             ))}
           </div>
 
+          {!settingsSaved && (
+            <p className="inline-notice" role="alert">
+              Browser storage is unavailable. Settings apply until you reload this page.
+            </p>
+          )}
           {walletError && <p className="inline-notice">{walletError}</p>}
 
           {walletAddr && walletHoldings.length > 0 && (
@@ -359,13 +368,12 @@ export function App() {
         </section>
 
         <section className="toolbar" aria-label="Feed tabs and filters">
-          <div className="tabs-group" role="tablist">
+          <div className="tabs-group" role="group" aria-label="Pool feed">
             {(['trending', 'new', 'watchlist'] as FeedTab[]).map((tab) => (
               <button
                 key={tab}
                 type="button"
-                role="tab"
-                aria-selected={!filters.query && filters.tab === tab}
+                aria-pressed={!filters.query && filters.tab === tab}
                 className={`tab-btn ${!filters.query && filters.tab === tab ? 'is-active' : ''}`}
                 onClick={() => {
                   setSearchInput('');
@@ -413,6 +421,9 @@ export function App() {
               className="select-sm"
             >
               <option value="all">All DEXes</option>
+              {filters.dex !== 'all' && !availableDexes.some(([id]) => id === filters.dex) && (
+                <option value={filters.dex}>{filters.dex}</option>
+              )}
               {availableDexes.map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
@@ -447,7 +458,7 @@ export function App() {
           </div>
         </section>
 
-        <div className="status-row">
+        <div className="status-row" role="status">
           <span>
             {filters.query
               ? `Search results for "${filters.query}"`
@@ -457,7 +468,9 @@ export function App() {
                   ? 'Live newly created Solana pools'
                   : 'Your saved Solana pools'}
             {' · '}
-            <strong>{filteredPools.length}</strong> shown
+            {loading ? 'Loading...' : errorMsg ? 'Unavailable' : (
+              <><strong>{filteredPools.length}</strong> shown</>
+            )}
           </span>
           {lastUpdated && (
             <span className="mono-muted">
@@ -466,7 +479,7 @@ export function App() {
           )}
         </div>
 
-        {errorMsg && (
+        {errorMsg ? (
           <div className="error-banner" role="alert">
             <div>
               <strong>{isRateLimited ? 'Rate limit reached' : 'Live data error'}</strong>
@@ -481,9 +494,7 @@ export function App() {
               </button>
             </div>
           </div>
-        )}
-
-        {loading ? (
+        ) : loading ? (
           <div className="pool-grid" aria-busy="true" aria-label="Loading live Solana pools">
             {Array.from({ length: 6 }).map((_, idx) => (
               <div key={idx} className="pool-card skeleton-card">

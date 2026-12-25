@@ -23,22 +23,31 @@ const memoryCache = new Map<string, CacheEntry<unknown>>();
 const inflight = new Map<string, Promise<unknown>>();
 let publicQueueTail: Promise<void> = Promise.resolve();
 let lastPublicDispatchMs = 0;
+let publicRetryAt = 0;
+
+function retryDelaySeconds(header: string | null): number {
+  if (!header) return 20;
+  const seconds = Number(header);
+  if (Number.isFinite(seconds)) return seconds > 0 ? Math.ceil(seconds) : 20;
+  const remaining = Math.ceil((Date.parse(header) - Date.now()) / 1000);
+  return remaining > 0 ? remaining : 20;
+}
 
 function pacePublicRequest(tier: ApiSettings['tier'], skipPacing: boolean): Promise<void> {
   if (tier !== 'public' || skipPacing) return Promise.resolve();
-  const prev = publicQueueTail;
-  let release!: () => void;
-  publicQueueTail = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return prev.then(async () => {
-    const elapsed = Date.now() - lastPublicDispatchMs;
-    if (elapsed < PUBLIC_MIN_GAP_MS) {
+  const dispatch = publicQueueTail.then(async () => {
+    const start = Date.now();
+    const elapsed = start - lastPublicDispatchMs;
+    if (start >= publicRetryAt && elapsed >= 0 && elapsed < PUBLIC_MIN_GAP_MS) {
       await sleep(PUBLIC_MIN_GAP_MS - elapsed);
     }
-    lastPublicDispatchMs = Date.now();
-    release();
+    const now = Date.now();
+    if (publicRetryAt > now) throw new RateLimitError(Math.ceil((publicRetryAt - now) / 1000));
+    lastPublicDispatchMs = now;
   });
+  // Reject the current request without blocking later requests after the cooldown.
+  publicQueueTail = dispatch.catch(() => {});
+  return dispatch;
 }
 
 export class RateLimitError extends Error {
@@ -61,7 +70,6 @@ export function loadApiSettings(): ApiSettings {
     solanaRpcUrl: DEFAULT_SOLANA_RPC,
   };
 
-  if (typeof window === 'undefined' || !window.localStorage) return fallback;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY_SETTINGS);
     if (!raw) return fallback;
@@ -82,22 +90,28 @@ export function loadApiSettings(): ApiSettings {
   }
 }
 
-export function saveApiSettings(settings: ApiSettings): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  window.localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
+export function saveApiSettings(settings: ApiSettings): boolean {
   clearApiCache();
+  try {
+    window.localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function clearApiCache(): void {
   memoryCache.clear();
-  lastPublicDispatchMs = 0;
-  if (typeof window !== 'undefined' && window.sessionStorage) {
+  inflight.clear();
+  try {
     for (let i = window.sessionStorage.length - 1; i >= 0; i--) {
       const k = window.sessionStorage.key(i);
       if (k && k.startsWith('ltp_cache:')) {
         window.sessionStorage.removeItem(k);
       }
     }
+  } catch {
+    // Storage can be blocked independently of localStorage.
   }
 }
 
@@ -144,7 +158,7 @@ function readCache<T>(key: string): T | null {
   if (mem && mem.expiresAt > now) {
     return mem.data as T;
   }
-  if (typeof window !== 'undefined' && window.sessionStorage) {
+  if (typeof window !== 'undefined') {
     try {
       const raw = window.sessionStorage.getItem(`ltp_cache:${key}`);
       if (raw) {
@@ -165,7 +179,7 @@ function readCache<T>(key: string): T | null {
 function writeCache<T>(key: string, data: T): void {
   const entry: CacheEntry<T> = { data, expiresAt: Date.now() + CACHE_TTL_MS };
   memoryCache.set(key, entry);
-  if (typeof window !== 'undefined' && window.sessionStorage) {
+  if (typeof window !== 'undefined') {
     try {
       window.sessionStorage.setItem(`ltp_cache:${key}`, JSON.stringify(entry));
     } catch {
@@ -184,7 +198,8 @@ export async function fetchCoinGeckoJson<T>(
   options: { bypassCache?: boolean; fetchImpl?: typeof fetch; maxRetries?: number; pace?: boolean } = {},
 ): Promise<T> {
   const { url, headers } = buildEndpointRequest(path, settings);
-  const cacheKey = `${settings.tier}:${path}`;
+  const tier = settings.apiKey ? settings.tier : 'public';
+  const cacheKey = `${tier}:${path}`;
 
   if (!options.bypassCache) {
     const cached = readCache<T>(cacheKey);
@@ -192,7 +207,7 @@ export async function fetchCoinGeckoJson<T>(
   }
 
   const existing = inflight.get(cacheKey);
-  if (existing && !options.bypassCache) {
+  if (existing) {
     return existing as Promise<T>;
   }
 
@@ -203,18 +218,21 @@ export async function fetchCoinGeckoJson<T>(
   const task = (async () => {
     let attempt = 0;
     while (true) {
-      await pacePublicRequest(settings.tier, skipPacing);
+      await pacePublicRequest(tier, skipPacing);
       let response: Response;
       try {
-        response = await fetchFn(url, { headers });
+        response = await fetchFn(url, { headers, signal: AbortSignal.timeout(15_000) });
       } catch (err) {
+        if (err instanceof DOMException && err.name === 'TimeoutError') {
+          throw new Error('CoinGecko request timed out. Please retry.');
+        }
         // Browser surfaces CORS-stripped HTTP 429 or transient network blocks as TypeError
-        if (settings.tier === 'public' && attempt < maxRetries) {
+        if (tier === 'public' && attempt < maxRetries) {
           attempt += 1;
           if (!skipPacing) await sleep(PUBLIC_MIN_GAP_MS);
           continue;
         }
-        if (settings.tier === 'public' && err instanceof TypeError) {
+        if (tier === 'public' && err instanceof TypeError) {
           throw new RateLimitError(
             20,
             'CoinGecko public API is temporarily rate-limited or unreachable. Retry shortly or add a free CoinGecko Demo/Analyst API key.',
@@ -223,8 +241,10 @@ export async function fetchCoinGeckoJson<T>(
         throw err;
       }
       if (response.status === 429) {
-        const retryHeader = Number(response.headers.get('retry-after'));
-        const retrySec = Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : 20;
+        const retrySec = retryDelaySeconds(response.headers.get('retry-after'));
+        if (tier === 'public' && !skipPacing) {
+          publicRetryAt = Math.max(publicRetryAt, Date.now() + retrySec * 1000);
+        }
         if (attempt < maxRetries && retrySec <= 4) {
           attempt += 1;
           if (!skipPacing) await sleep(Math.max(retrySec * 1000, PUBLIC_MIN_GAP_MS));
@@ -235,17 +255,17 @@ export async function fetchCoinGeckoJson<T>(
       if (!response.ok) {
         throw new Error(`CoinGecko API error (HTTP ${response.status})`);
       }
-      const json = (await response.json()) as T;
-      writeCache(cacheKey, json);
-      return json;
+      return (await response.json()) as T;
     }
   })();
 
   inflight.set(cacheKey, task);
   try {
-    return await task;
+    const json = await task;
+    if (inflight.get(cacheKey) === task) writeCache(cacheKey, json);
+    return json;
   } finally {
-    inflight.delete(cacheKey);
+    if (inflight.get(cacheKey) === task) inflight.delete(cacheKey);
   }
 }
 
